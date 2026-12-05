@@ -23,14 +23,17 @@ vi.mock("node:worker_threads", async (original) => {
   return { ...real, Worker: Seen };
 });
 
-const exited = (thread: import("node:worker_threads").Worker | undefined): Promise<boolean> =>
+const exited = (
+  thread: import("node:worker_threads").Worker | undefined,
+  withinMs = 3000,
+): Promise<boolean> =>
   new Promise((resolve) => {
     if (thread === undefined) {
       resolve(false);
       return;
     }
     thread.once("exit", () => resolve(true));
-    setTimeout(() => resolve(false), 3000);
+    setTimeout(() => resolve(false), withinMs);
   });
 
 import {
@@ -287,9 +290,26 @@ describe("failures", () => {
   });
 
   it("stops a conversion that runs past the timeout, then converts the next on a fresh thread", async () => {
-    const converterUnderTest = converter({ timeoutMs: 250 });
+    // The budget also covers the next document, which starts a fresh thread
+    // and converts within it. A fixed 250 ms fit a fast machine but not a
+    // loaded CI runner, where starting and converting original.docx took
+    // over a second. So time that on this machine first and give the budget
+    // four times as much: still a small share of the long document, which
+    // takes some fifty times as long.
+    const calibration = converter();
+    const calibrationStarted = performance.now();
+    expect(Result.isOk(await calibration.convertToPdf(docxFile(fixture("original.docx"))))).toBe(
+      true,
+    );
+    const coldMs = performance.now() - calibrationStarted;
+    await calibration.close();
+    threads.length = 0;
+
+    const timeoutMs = Math.max(250, Math.ceil(4 * coldMs));
+    const converterUnderTest = converter({ timeoutMs });
     await converterUnderTest.warm();
-    const stopped = exited(threads[0]);
+    // Watched from before the long document, so it waits the budget too.
+    const stopped = exited(threads[0], timeoutMs + 3000);
     expect(failure(await converterUnderTest.convertToPdf(docxFile(longDocx(30_000)))).kind).toBe(
       "timeout",
     );
