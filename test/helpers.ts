@@ -18,6 +18,32 @@ export const fixture = (name: string): Uint8Array =>
 /** Whether poppler's command-line tools are installed: they read our PDFs from outside. */
 export const hasPoppler = spawnSync("pdffonts", ["-v"]).error === undefined;
 
+/**
+ * The timeout test's budget on this machine: four cold conversions of
+ * `original.docx`, and never less than the old fixed 250 ms.
+ */
+export const timeoutBudgetMs = (coldMs: number): number => Math.max(250, Math.ceil(4 * coldMs));
+
+/** True when `version` is at least `minimum`, comparing dotted numeric parts. */
+export const versionAtLeast = (version: string, minimum: string): boolean => {
+  const parse = (value: string): number[] =>
+    value
+      .split(/[^0-9]+/)
+      .filter((part) => part !== "")
+      .map((part) => Number(part));
+  const left = parse(version);
+  const right = parse(minimum);
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const a = left[index] ?? 0;
+    const b = right[index] ?? 0;
+    if (a !== b) {
+      return a > b;
+    }
+  }
+  return true;
+};
+
 const onDisk = (pdf: Uint8Array | ArrayBuffer): string => {
   const path = join(mkdtempSync(join(tmpdir(), "jubarte-pdf-")), "out.pdf");
   writeFileSync(path, new Uint8Array(pdf));
