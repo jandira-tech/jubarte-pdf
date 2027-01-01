@@ -145,7 +145,7 @@ read the PDFs.
 ```sh
 pnpm install
 pnpm build        # the module into pkg/, then the library into dist/
-pnpm test         # 42 tests
+pnpm test         # 49 tests
 pnpm typecheck && pnpm lint
 cargo test        # the conversion's own two tests, natively
 pnpm demo         # a page that exports a DOCX in the browser
@@ -156,9 +156,10 @@ What the tests measure:
 | File | Measures |
 |---|---|
 | `test/server.test.ts` | The server converter with the real module in a real worker thread: lazy start, idle stop, results, fallback, refusals, size limit, timeout and recovery. |
+| `test/timeout-budget.test.ts` | The machine-calibrated timeout budget: a 250 ms floor, then four times a cold conversion. |
 | `test/bun.test.ts` | The built converter under Bun. Skipped where Bun is not installed. |
 | `test/engine.test.ts` | The real module: poppler reads pages, text and embedded fonts from its PDFs. |
-| `test/surface.test.ts` | The built `.wasm` file's exports and imports, and Cargo's dependency graph. |
+| `test/surface.test.ts` | The built `.wasm` file's exports and imports, Cargo's dependency graph, and the patched Vitest, DOMPurify and serde_json versions. |
 | `test/bundle.test.ts` | Vite builds the demo; the start script holds no engine and the `.wasm` file is separate. |
 
 ## Licence

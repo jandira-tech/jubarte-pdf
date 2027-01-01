@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { repoRoot } from "./helpers.js";
+import { repoRoot, versionAtLeast } from "./helpers.js";
 
 const wasmPath = join(repoRoot, "pkg/jubarte_pdf_wasm_bg.wasm");
 const module = new WebAssembly.Module(readFileSync(wasmPath));
@@ -87,5 +87,28 @@ describe("the crate", () => {
       "jubarte-pdf-wasm",
       "jubarte-render",
     ]);
+  });
+
+  it("locks serde_json at 1.0.157 or later", () => {
+    const lock = readFileSync(join(repoRoot, "Cargo.lock"), "utf8");
+    const version = /name = "serde_json"\nversion = "([^"]+)"/.exec(lock)?.[1];
+    expect(version).toBeDefined();
+    expect(versionAtLeast(version ?? "", "1.0.157")).toBe(true);
+  });
+});
+
+describe("the JavaScript test toolchain", () => {
+  it("runs Vitest 4 and DOMPurify 3.5.1 or later", () => {
+    const vitest = JSON.parse(
+      readFileSync(join(repoRoot, "node_modules/vitest/package.json"), "utf8"),
+    ) as { version: string };
+    expect(versionAtLeast(vitest.version, "4.1.12")).toBe(true);
+
+    const lock = readFileSync(join(repoRoot, "pnpm-lock.yaml"), "utf8");
+    const versions = [...lock.matchAll(/dompurify@(\d+\.\d+\.\d+)/g)].map(
+      (match) => match[1] ?? "",
+    );
+    expect(versions.length).toBeGreaterThan(0);
+    expect(versions.every((version) => versionAtLeast(version, "3.5.1"))).toBe(true);
   });
 });

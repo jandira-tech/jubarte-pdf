@@ -43,7 +43,7 @@ import {
   type SourceFile,
   type PdfConverter,
 } from "../js/server.js";
-import { fixture, hasPoppler, longDocx, pdfPages, pdfText } from "./helpers.js";
+import { fixture, hasPoppler, longDocx, pdfPages, pdfText, timeoutBudgetMs } from "./helpers.js";
 
 const docxFile = (bytes: Uint8Array, mimeType = DOCX_MIME_TYPE): SourceFile => ({
   bytes: bytes.slice().buffer,
@@ -305,7 +305,7 @@ describe("failures", () => {
     await calibration.close();
     threads.length = 0;
 
-    const timeoutMs = Math.max(250, Math.ceil(4 * coldMs));
+    const timeoutMs = timeoutBudgetMs(coldMs);
     const converterUnderTest = converter({ timeoutMs });
     await converterUnderTest.warm();
     // Watched from before the long document, so it waits the budget too.
@@ -320,5 +320,29 @@ describe("failures", () => {
     ).toBe(true);
     expect(converterUnderTest.running).toBe(true);
     expect(threads).toHaveLength(2);
+  });
+
+  it("fits original.docx in the calibrated budget, while the long document takes longer than that budget", async () => {
+    const calibration = converter();
+    const calibrationStarted = performance.now();
+    expect(Result.isOk(await calibration.convertToPdf(docxFile(fixture("original.docx"))))).toBe(
+      true,
+    );
+    const coldMs = performance.now() - calibrationStarted;
+    await calibration.close();
+
+    const timeoutMs = timeoutBudgetMs(coldMs);
+    expect(timeoutMs).toBeGreaterThanOrEqual(250);
+    expect(timeoutMs).toBeGreaterThanOrEqual(Math.ceil(4 * coldMs));
+
+    const withinBudget = converter({ timeoutMs });
+    expect(Result.isOk(await withinBudget.convertToPdf(docxFile(fixture("original.docx"))))).toBe(
+      true,
+    );
+
+    const longStarted = performance.now();
+    const longConverter = converter({ timeoutMs: 120_000 });
+    expect(Result.isOk(await longConverter.convertToPdf(docxFile(longDocx(30_000))))).toBe(true);
+    expect(performance.now() - longStarted).toBeGreaterThan(timeoutMs);
   });
 });
